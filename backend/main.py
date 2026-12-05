@@ -167,7 +167,7 @@ async def analyze_batch_csv(file: UploadFile = File(...)):
 
     final_labels = []
     for i in range(len(labels)):
-        if untrained_mask.iloc[i] or probs[i] < 0.85:
+        if untrained_mask.iloc[i] or probs[i] < 0.55:
             final_labels.append("Untrained / Unknown Threat")
         else:
             final_labels.append(str(labels[i]))
