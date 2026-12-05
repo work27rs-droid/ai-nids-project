@@ -105,18 +105,51 @@ async def analyze_batch_csv(file: UploadFile = File(...)):
     df.columns = df.columns.str.strip()
     df = df.loc[:, ~df.columns.duplicated()]
 
+    # 1. Check if file is missing trained CIC-IDS2017 feature columns
+    missing = [col for col in FEATURES if col not in df.columns]
+    if missing:
+        return {
+            "total_flows": len(df),
+            "summary": {"Non-Trained Data": len(df)},
+            "sample_results": []
+        }
+
+    # 2. Check if file has a Label/threat_type column containing unseen attack classes
+    trained_set = set(map(str, label_encoder.classes_))
+    for label_col in ["Label", "label", "threat_type"]:
+        if label_col in df.columns:
+            file_labels = set(df[label_col].dropna().astype(str).str.strip().unique()) - {"Label"}
+            if not file_labels.issubset(trained_set):
+                return {
+                    "total_flows": len(df),
+                    "summary": {"Non-Trained Data": len(df)},
+                    "sample_results": []
+                }
+
     for col in FEATURES:
-        if col not in df.columns:
-            df[col] = 0.0
         df[col] = pd.to_numeric(df[col], errors="coerce")
 
     df = df.dropna(subset=["Destination Port", "Flow Duration"]).copy()
-    df[FEATURES] = df[FEATURES].replace([np.inf, -np.inf], np.nan).fillna(0.0)
+    if len(df) == 0:
+        return {
+            "total_flows": 0,
+            "summary": {"Non-Trained Data": 0},
+            "sample_results": []
+        }
 
+    df[FEATURES] = df[FEATURES].replace([np.inf, -np.inf], np.nan).fillna(0.0)
     X_scaled = scaler.transform(df[FEATURES])
     preds = model.predict(X_scaled)
     probs = np.max(model.predict_proba(X_scaled), axis=1)
     labels = label_encoder.inverse_transform(preds)
+
+    # 3. If average confidence is low (<80%), flag as Non-Trained Data
+    if float(np.mean(probs)) < 0.80:
+        return {
+            "total_flows": len(df),
+            "summary": {"Non-Trained Data": len(df)},
+            "sample_results": []
+        }
 
     summary = pd.Series(labels).value_counts().to_dict()
     results = []
