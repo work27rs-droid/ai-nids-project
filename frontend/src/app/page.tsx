@@ -18,12 +18,10 @@ export default function NIDSDashboard() {
     const map: any = {
       DDOS: { src_ip: rIp(), dst_ip: "192.168.1.100", features: { "Destination Port": [80, 443, 8080][rInt(0, 2)], "Flow Duration": rInt(300, 900), "Total Fwd Packets": rInt(70, 120), "Total Backward Packets": 0, "Total Length of Fwd Packets": rInt(4200, 7200), "Total Length of Bwd Packets": 0, "Fwd Packet Length Max": 60, "Fwd Packet Length Mean": 60, "Bwd Packet Length Max": 0, "Flow Bytes/s": rInt(9000000, 15000000), "Flow Packets/s": rInt(140000, 220000), "SYN Flag Count": rInt(70, 120), "ACK Flag Count": 0, "Packet Length Mean": 60, "Average Packet Size": 60 } },
       PORTSCAN: { src_ip: rIp(), dst_ip: "192.168.1.100", features: { "Destination Port": [21, 22, 23, 445, 3389][rInt(0, 4)], "Flow Duration": rInt(80, 250), "Total Fwd Packets": 2, "Total Backward Packets": 1, "Total Length of Fwd Packets": 88, "Total Length of Bwd Packets": 40, "Fwd Packet Length Max": 44, "Fwd Packet Length Mean": 44, "Bwd Packet Length Max": 40, "Flow Bytes/s": rInt(800000, 1400000), "Flow Packets/s": rInt(18000, 32000), "SYN Flag Count": 1, "ACK Flag Count": 1, "Packet Length Mean": 42.6, "Average Packet Size": 56.8 } },
-      BENIGN: { src_ip: `192.168.1.${rInt(2, 50)}`, dst_ip: rIp(), features: { "Destination Port": [443, 80, 53][rInt(0, 2)], "Flow Duration": rInt(90000, 250000), "Total Fwd Packets": rInt(10, 25), "Total Backward Packets": randBwd(), "Total Length of Fwd Packets": rInt(1200, 3500), "Total Length of Bwd Packets": rInt(5000, 15000), "Fwd Packet Length Max": 512, "Fwd Packet Length Mean": 120.8, "Bwd Packet Length Max": 1460, "Flow Bytes/s": rInt(40000, 120000), "Flow Packets/s": rInt(120, 300), "SYN Flag Count": 1, "ACK Flag Count": rInt(15, 40), "Packet Length Mean": 398.1, "Average Packet Size": 413.4 } }
+      BENIGN: { src_ip: `192.168.1.${rInt(2, 50)}`, dst_ip: rIp(), features: { "Destination Port": [443, 80, 53][rInt(0, 2)], "Flow Duration": rInt(90000, 250000), "Total Fwd Packets": rInt(10, 25), "Total Backward Packets": rInt(10, 30), "Total Length of Fwd Packets": rInt(1200, 3500), "Total Length of Bwd Packets": rInt(5000, 15000), "Fwd Packet Length Max": 512, "Fwd Packet Length Mean": 120.8, "Bwd Packet Length Max": 1460, "Flow Bytes/s": rInt(40000, 120000), "Flow Packets/s": rInt(120, 300), "SYN Flag Count": 1, "ACK Flag Count": rInt(15, 40), "Packet Length Mean": 398.1, "Average Packet Size": 413.4 } }
     };
     await fetch(`${API_BASE}/predict-flow`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(map[type]) });
   };
-
-  const randBwd = () => rInt(10, 30);
 
   useEffect(() => {
     if (!isLive) return;
@@ -59,6 +57,7 @@ export default function NIDSDashboard() {
     fd.append("file", e.target.files[0]);
     try { const res = await fetch(`${API_BASE}/analyze-csv`, { method: "POST", body: fd }); setCsvReport(await res.json()); } catch { alert("Backend waking up, try again in 30s"); }
     setLoading(false);
+    e.target.value = "";
   };
 
   const threats = alerts.filter((a) => a.prediction !== "BENIGN").length;
@@ -104,20 +103,7 @@ export default function NIDSDashboard() {
             <div><h2 className="font-semibold flex items-center gap-2"><Upload className="w-5 h-5 text-cyan-400"/>Batch CSV Audit</h2><p className="text-xs text-slate-400">Upload CIC-IDS2017 CSV logs</p></div>
             <label className="cursor-pointer bg-cyan-600 px-4 py-2 rounded-lg text-sm">{loading ? "Analyzing..." : "Upload CSV"}<input type="file" accept=".csv" onChange={uploadCsv} className="hidden"/></label>
           </div>
-          {csvReport && (
-            <div className="mt-4 space-y-3">
-              {csvReport.warning && (
-                <div className="p-3 bg-amber-500/10 border border-amber-500/40 text-amber-300 rounded-lg text-xs">
-                  ⚠️ {csvReport.warning}
-                </div>
-              )}
-              <div className="flex gap-3 flex-wrap">
-                {Object.entries(csvReport.summary).map(([k, v]: any) => (
-                  <span key={k} className="px-3 py-1 bg-slate-800 rounded text-xs font-mono">{k}: <b>{v}</b></span>
-                ))}
-              </div>
-            </div>
-          )}
+          {csvReport && <div className="mt-4 flex gap-3 flex-wrap">{Object.entries(csvReport.summary).map(([k, v]: any) => (<span key={k} className="px-3 py-1 bg-slate-800 rounded text-xs font-mono">{k}: <b>{v}</b></span>))}</div>}
         </section>
       </main>
     </div>
