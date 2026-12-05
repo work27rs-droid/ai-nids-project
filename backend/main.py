@@ -90,28 +90,21 @@ def predict_single_flow(flow: NetworkFlow):
     return alert_record
 
 
-@app.get("/live-feed")
-def get_live_feed():
-    return {"alerts": recent_alerts, "total_count": total_analyzed_count}
-
-
-@app.post("/clear-feed")
-def clear_live_feed():
-    global total_analyzed_count
-    recent_alerts.clear()
-    total_analyzed_count = 0
-    return {"status": "cleared"}
-
-
 @app.post("/analyze-csv")
 async def analyze_batch_csv(file: UploadFile = File(...)):
-    df = pd.read_csv(file.file)
+    df = pd.read_csv(file.file, low_memory=False)
     df.columns = df.columns.str.strip()
-    df = df.replace([np.inf, -np.inf], np.nan).fillna(0)
+    # Remove duplicate columns if present (e.g., Fwd Header Length)
+    df = df.loc[:, ~df.columns.duplicated()]
 
     for col in FEATURES:
         if col not in df.columns:
             df[col] = 0.0
+        # Force numeric conversion so stray header rows become NaN and get dropped
+        df[col] = pd.to_numeric(df[col], errors="coerce")
+
+    df = df.dropna(subset=["Destination Port", "Flow Duration"]).copy()
+    df[FEATURES] = df[FEATURES].replace([np.inf, -np.inf], np.nan).fillna(0.0)
 
     X_scaled = scaler.transform(df[FEATURES])
     preds = model.predict(X_scaled)
