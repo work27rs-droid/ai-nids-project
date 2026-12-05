@@ -105,29 +105,11 @@ async def analyze_batch_csv(file: UploadFile = File(...)):
     df.columns = df.columns.str.strip()
     df = df.loc[:, ~df.columns.duplicated()]
 
-    # Auto-map custom/generic CSV schemas to CIC-IDS2017 feature names
-    if "Destination Port" not in df.columns and "dst_port" in df.columns:
-        df["Destination Port"] = pd.to_numeric(df["dst_port"], errors="coerce")
-        dur_sec = pd.to_numeric(df.get("duration_sec", 0.001), errors="coerce").replace(0, 0.001)
-        pkts = pd.to_numeric(df.get("packet_count", 1), errors="coerce").fillna(1)
-        byt = pd.to_numeric(df.get("bytes_transferred", 60), errors="coerce").fillna(60)
-        flags = df.get("tcp_flags", "").astype(str)
+    matched_cols = [c for c in FEATURES if c in df.columns]
+    warning_msg = None
 
-        df["Flow Duration"] = dur_sec * 1e6
-        df["Total Fwd Packets"] = pkts
-        df["Total Backward Packets"] = np.where(flags.str.contains("ACK"), np.maximum(pkts // 2, 1), 0)
-        df["Total Length of Fwd Packets"] = byt
-        df["Total Length of Bwd Packets"] = np.where(flags.str.contains("ACK"), byt * 0.5, 0)
-        avg_pkt = byt / np.maximum(pkts, 1)
-        df["Fwd Packet Length Max"] = avg_pkt
-        df["Fwd Packet Length Mean"] = avg_pkt
-        df["Bwd Packet Length Max"] = np.where(flags.str.contains("ACK"), avg_pkt, 0)
-        df["Flow Bytes/s"] = byt / dur_sec
-        df["Flow Packets/s"] = pkts / dur_sec
-        df["SYN Flag Count"] = np.where(flags.str.contains("SYN"), pkts, 0)
-        df["ACK Flag Count"] = np.where(flags.str.contains("ACK"), pkts, 0)
-        df["Packet Length Mean"] = avg_pkt
-        df["Average Packet Size"] = avg_pkt
+    if len(matched_cols) < 10:
+        warning_msg = f"Untrained Schema Detected: Only {len(matched_cols)}/15 CIC-IDS2017 feature columns found. Predictions may not reflect unseen attack types."
 
     for col in FEATURES:
         if col not in df.columns:
@@ -135,21 +117,36 @@ async def analyze_batch_csv(file: UploadFile = File(...)):
         df[col] = pd.to_numeric(df[col], errors="coerce")
 
     df = df.dropna(subset=["Destination Port", "Flow Duration"]).copy()
-    df[FEATURES] = df[FEATURES].replace([np.inf, -np.inf], np.nan).fillna(0.0)
+    if len(df) == 0:
+        return {
+            "total_flows": 0,
+            "summary": {"Untrained / Incompatible Format": 1},
+            "warning": "This CSV does not contain CIC-IDS2017 numeric flow features.",
+            "sample_results": []
+        }
 
+    df[FEATURES] = df[FEATURES].replace([np.inf, -np.inf], np.nan).fillna(0.0)
     X_scaled = scaler.transform(df[FEATURES])
     preds = model.predict(X_scaled)
     probs = np.max(model.predict_proba(X_scaled), axis=1)
     labels = label_encoder.inverse_transform(preds)
 
-    summary = pd.Series(labels).value_counts().to_dict()
+    final_labels = [
+        "Unknown / Untrained Threat" if probs[i] < 0.85 else str(labels[i])
+        for i in range(len(labels))
+    ]
+
+    if not warning_msg and "Unknown / Untrained Threat" in final_labels:
+        warning_msg = "Low-confidence flows detected (<85% probability) — likely unseen attack types outside BENIGN, DDoS, and PortScan."
+
+    summary = pd.Series(final_labels).value_counts().to_dict()
     results = []
     for i in range(min(len(df), 50)):
         results.append({
             "row": i + 1,
             "dst_port": int(df.iloc[i]["Destination Port"]),
-            "prediction": str(labels[i]),
+            "prediction": final_labels[i],
             "confidence": round(float(probs[i]) * 100, 2)
         })
 
-    return {"total_flows": len(df), "summary": summary, "sample_results": results}
+    return {"total_flows": len(df), "summary": summary, "warning": warning_msg, "sample_results": results}
