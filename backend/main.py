@@ -109,20 +109,20 @@ async def analyze_batch_csv(file: UploadFile = File(...)):
     missing = [col for col in FEATURES if col not in df.columns]
     if missing:
         return {
-            "total_flows": len(df),
-            "summary": {"Non-Trained Data": len(df)},
+            "total_flows": 0,
+            "summary": {"Status": "Non-Trained File"},
             "sample_results": []
         }
 
-    # 2. Check if file has a Label/threat_type column containing unseen attack classes
+    # 2. Check if file contains unseen attack classes
     trained_set = set(map(str, label_encoder.classes_))
     for label_col in ["Label", "label", "threat_type"]:
         if label_col in df.columns:
             file_labels = set(df[label_col].dropna().astype(str).str.strip().unique()) - {"Label"}
             if not file_labels.issubset(trained_set):
                 return {
-                    "total_flows": len(df),
-                    "summary": {"Non-Trained Data": len(df)},
+                    "total_flows": 0,
+                    "summary": {"Status": "Non-Trained File"},
                     "sample_results": []
                 }
 
@@ -133,7 +133,7 @@ async def analyze_batch_csv(file: UploadFile = File(...)):
     if len(df) == 0:
         return {
             "total_flows": 0,
-            "summary": {"Non-Trained Data": 0},
+            "summary": {"Status": "Non-Trained File"},
             "sample_results": []
         }
 
@@ -143,11 +143,11 @@ async def analyze_batch_csv(file: UploadFile = File(...)):
     probs = np.max(model.predict_proba(X_scaled), axis=1)
     labels = label_encoder.inverse_transform(preds)
 
-    # 3. If average confidence is low (<80%), flag as Non-Trained Data
+    # 3. If average confidence is low (<80%), flag as Non-Trained File
     if float(np.mean(probs)) < 0.80:
         return {
-            "total_flows": len(df),
-            "summary": {"Non-Trained Data": len(df)},
+            "total_flows": 0,
+            "summary": {"Status": "Non-Trained File"},
             "sample_results": []
         }
 
