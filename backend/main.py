@@ -103,7 +103,6 @@ async def analyze_batch_csv(file: UploadFile = File(...)):
     warning_msg = None
     untrained_mask = pd.Series(False, index=df.index)
 
-    # Custom CSV schema adapter for non-CIC logs
     if "Destination Port" not in df.columns and "dst_port" in df.columns:
         warning_msg = "Custom CSV schema detected: mapped to CIC-IDS2017 flow features; unseen attack types flagged as Untrained."
         df["Destination Port"] = pd.to_numeric(df["dst_port"], errors="coerce")
@@ -116,7 +115,6 @@ async def analyze_batch_csv(file: UploadFile = File(...)):
         is_ddos = (flags == "SYN") & (pkts > 5)
         avg_pkt = byt / np.maximum(pkts, 1)
 
-        # Exact CIC-IDS2017 Nmap PortScan (0-byte Fwd, 6-byte Bwd RST-ACK) & LOIC DDoS vectors
         df["Flow Duration"] = np.where(is_scan, 48.0, np.where(is_ddos, 1200000.0, dur_sec * 1e6))
         df["Total Fwd Packets"] = np.where(is_scan, 1.0, np.where(is_ddos, 5.0, pkts))
         df["Total Backward Packets"] = np.where(is_scan, 1.0, np.where(is_ddos, 0.0, np.maximum(pkts // 2, 1)))
