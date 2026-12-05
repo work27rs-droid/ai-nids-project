@@ -105,6 +105,30 @@ async def analyze_batch_csv(file: UploadFile = File(...)):
     df.columns = df.columns.str.strip()
     df = df.loc[:, ~df.columns.duplicated()]
 
+    # Auto-map custom/generic CSV schemas to CIC-IDS2017 feature names
+    if "Destination Port" not in df.columns and "dst_port" in df.columns:
+        df["Destination Port"] = pd.to_numeric(df["dst_port"], errors="coerce")
+        dur_sec = pd.to_numeric(df.get("duration_sec", 0.001), errors="coerce").replace(0, 0.001)
+        pkts = pd.to_numeric(df.get("packet_count", 1), errors="coerce").fillna(1)
+        byt = pd.to_numeric(df.get("bytes_transferred", 60), errors="coerce").fillna(60)
+        flags = df.get("tcp_flags", "").astype(str)
+
+        df["Flow Duration"] = dur_sec * 1e6
+        df["Total Fwd Packets"] = pkts
+        df["Total Backward Packets"] = np.where(flags.str.contains("ACK"), np.maximum(pkts // 2, 1), 0)
+        df["Total Length of Fwd Packets"] = byt
+        df["Total Length of Bwd Packets"] = np.where(flags.str.contains("ACK"), byt * 0.5, 0)
+        avg_pkt = byt / np.maximum(pkts, 1)
+        df["Fwd Packet Length Max"] = avg_pkt
+        df["Fwd Packet Length Mean"] = avg_pkt
+        df["Bwd Packet Length Max"] = np.where(flags.str.contains("ACK"), avg_pkt, 0)
+        df["Flow Bytes/s"] = byt / dur_sec
+        df["Flow Packets/s"] = pkts / dur_sec
+        df["SYN Flag Count"] = np.where(flags.str.contains("SYN"), pkts, 0)
+        df["ACK Flag Count"] = np.where(flags.str.contains("ACK"), pkts, 0)
+        df["Packet Length Mean"] = avg_pkt
+        df["Average Packet Size"] = avg_pkt
+
     for col in FEATURES:
         if col not in df.columns:
             df[col] = 0.0
