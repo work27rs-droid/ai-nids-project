@@ -1,15 +1,27 @@
 "use client";
 import React, { useState, useEffect } from "react";
-import { ShieldAlert, Upload, Zap, Terminal, ScanSearch, Trash2 } from "lucide-react";
+import { ShieldAlert, Upload, Zap, Terminal, ScanSearch, Trash2, Radio } from "lucide-react";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const rInt = (a: number, b: number) => Math.floor(Math.random() * (b - a + 1)) + a;
+const rIp = () => `${rInt(11, 220)}.${rInt(1, 254)}.${rInt(1, 254)}.${rInt(1, 254)}`;
 
 export default function NIDSDashboard() {
   const [alerts, setAlerts] = useState<any[]>([]);
-  const [totalCount, setTotalCount] = useState<number>(0);
+  const [totalCount, setTotalCount] = useState(0);
   const [isLive, setIsLive] = useState(true);
+  const [autoDetect, setAutoDetect] = useState(true);
   const [csvReport, setCsvReport] = useState<any>(null);
   const [loading, setLoading] = useState(false);
+
+  const simulate = async (type: "BENIGN" | "DDOS" | "PORTSCAN") => {
+    const map: any = {
+      DDOS: { src_ip: rIp(), dst_ip: "192.168.1.100", features: { "Destination Port": [80, 443, 8080][rInt(0, 2)], "Flow Duration": rInt(300, 900), "Total Fwd Packets": rInt(70, 120), "Total Backward Packets": 0, "Total Length of Fwd Packets": rInt(4200, 7200), "Total Length of Bwd Packets": 0, "Fwd Packet Length Max": 60, "Fwd Packet Length Mean": 60, "Bwd Packet Length Max": 0, "Flow Bytes/s": rInt(9000000, 15000000), "Flow Packets/s": rInt(140000, 220000), "SYN Flag Count": rInt(70, 120), "ACK Flag Count": 0, "Packet Length Mean": 60, "Average Packet Size": 60 } },
+      PORTSCAN: { src_ip: rIp(), dst_ip: "192.168.1.100", features: { "Destination Port": [21, 22, 23, 445, 3389][rInt(0, 4)], "Flow Duration": rInt(80, 250), "Total Fwd Packets": 2, "Total Backward Packets": 1, "Total Length of Fwd Packets": 88, "Total Length of Bwd Packets": 40, "Fwd Packet Length Max": 44, "Fwd Packet Length Mean": 44, "Bwd Packet Length Max": 40, "Flow Bytes/s": rInt(800000, 1400000), "Flow Packets/s": rInt(18000, 32000), "SYN Flag Count": 1, "ACK Flag Count": 1, "Packet Length Mean": 42.6, "Average Packet Size": 56.8 } },
+      BENIGN: { src_ip: `192.168.1.${rInt(2, 50)}`, dst_ip: rIp(), features: { "Destination Port": [443, 80, 53][rInt(0, 2)], "Flow Duration": rInt(90000, 250000), "Total Fwd Packets": rInt(10, 25), "Total Backward Packets": rInt(10, 30), "Total Length of Fwd Packets": rInt(1200, 3500), "Total Length of Bwd Packets": rInt(5000, 15000), "Fwd Packet Length Max": 512, "Fwd Packet Length Mean": 120.8, "Bwd Packet Length Max": 1460, "Flow Bytes/s": rInt(40000, 120000), "Flow Packets/s": rInt(120, 300), "SYN Flag Count": 1, "ACK Flag Count": rInt(15, 40), "Packet Length Mean": 398.1, "Average Packet Size": 413.4 } }
+    };
+    await fetch(`${API_BASE}/predict-flow`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(map[type]) });
+  };
 
   useEffect(() => {
     if (!isLive) return;
@@ -19,28 +31,23 @@ export default function NIDSDashboard() {
         const data = await res.json();
         if (data.alerts) setAlerts(data.alerts);
         if (typeof data.total_count === "number") setTotalCount(data.total_count);
-      } catch (e) {}
+      } catch {}
     };
     fetchFeed();
     const id = setInterval(fetchFeed, 2000);
     return () => clearInterval(id);
   }, [isLive]);
 
-  const simulate = async (type: "BENIGN" | "DDOS" | "PORTSCAN") => {
-    const map: any = {
-      DDOS: { src_ip: "45.33.32.156", dst_ip: "192.168.1.100", features: { "Destination Port": 80, "Flow Duration": 450, "Total Fwd Packets": 85, "Total Backward Packets": 0, "Total Length of Fwd Packets": 5100, "Total Length of Bwd Packets": 0, "Fwd Packet Length Max": 60, "Fwd Packet Length Mean": 60, "Bwd Packet Length Max": 0, "Flow Bytes/s": 11333333, "Flow Packets/s": 188888, "SYN Flag Count": 85, "ACK Flag Count": 0, "Packet Length Mean": 60, "Average Packet Size": 60 } },
-      PORTSCAN: { src_ip: "185.220.101.42", dst_ip: "192.168.1.100", features: { "Destination Port": 22, "Flow Duration": 120, "Total Fwd Packets": 2, "Total Backward Packets": 1, "Total Length of Fwd Packets": 88, "Total Length of Bwd Packets": 40, "Fwd Packet Length Max": 44, "Fwd Packet Length Mean": 44, "Bwd Packet Length Max": 40, "Flow Bytes/s": 1066666, "Flow Packets/s": 25000, "SYN Flag Count": 1, "ACK Flag Count": 1, "Packet Length Mean": 42.6, "Average Packet Size": 56.8 } },
-      BENIGN: { src_ip: "192.168.1.15", dst_ip: "142.250.190.46", features: { "Destination Port": 443, "Flow Duration": 125000, "Total Fwd Packets": 12, "Total Backward Packets": 14, "Total Length of Fwd Packets": 1450, "Total Length of Bwd Packets": 8900, "Fwd Packet Length Max": 512, "Fwd Packet Length Mean": 120.8, "Bwd Packet Length Max": 1460, "Flow Bytes/s": 82800, "Flow Packets/s": 208, "SYN Flag Count": 1, "ACK Flag Count": 24, "Packet Length Mean": 398.1, "Average Packet Size": 413.4 } }
-    };
-    await fetch(`${API_BASE}/predict-flow`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(map[type]) });
-  };
+  useEffect(() => {
+    if (!autoDetect) return;
+    const run = () => { const r = Math.random(); simulate(r < 0.6 ? "BENIGN" : r < 0.82 ? "PORTSCAN" : "DDOS"); };
+    run();
+    const sid = setInterval(run, 2500);
+    return () => clearInterval(sid);
+  }, [autoDetect]);
 
   const clearLogs = async () => {
-    try {
-      await fetch(`${API_BASE}/clear-feed`, { method: "POST" });
-      setAlerts([]);
-      setTotalCount(0);
-    } catch (e) {}
+    try { await fetch(`${API_BASE}/clear-feed`, { method: "POST" }); setAlerts([]); setTotalCount(0); } catch {}
   };
 
   const uploadCsv = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -48,10 +55,7 @@ export default function NIDSDashboard() {
     setLoading(true);
     const fd = new FormData();
     fd.append("file", e.target.files[0]);
-    try {
-      const res = await fetch(`${API_BASE}/analyze-csv`, { method: "POST", body: fd });
-      setCsvReport(await res.json());
-    } catch { alert("Backend offline"); }
+    try { const res = await fetch(`${API_BASE}/analyze-csv`, { method: "POST", body: fd }); setCsvReport(await res.json()); } catch { alert("Backend waking up, try again in 30s"); }
     setLoading(false);
   };
 
@@ -71,6 +75,7 @@ export default function NIDSDashboard() {
           <button onClick={() => simulate("BENIGN")} className="px-3 py-2 bg-emerald-600/20 border border-emerald-500/50 text-emerald-300 rounded-lg text-sm">+ Normal</button>
           <button onClick={() => simulate("PORTSCAN")} className="px-3 py-2 bg-amber-600/20 border border-amber-500/50 text-amber-300 rounded-lg text-sm flex items-center gap-1"><ScanSearch className="w-4 h-4"/>PortScan</button>
           <button onClick={() => simulate("DDOS")} className="px-3 py-2 bg-rose-600/20 border border-rose-500/50 text-rose-300 rounded-lg text-sm flex items-center gap-1"><Zap className="w-4 h-4"/>DDoS</button>
+          <button onClick={() => { setAutoDetect(!autoDetect); if (!autoDetect) setIsLive(true); }} className={`px-3 py-2 rounded-lg text-sm font-medium border flex items-center gap-1.5 ${autoDetect ? "bg-purple-600 border-purple-400 text-white" : "bg-purple-600/20 border-purple-500/50 text-purple-300"}`}><Radio className="w-4 h-4"/>{autoDetect ? "Auto-Detect: ON" : "Auto-Detect: OFF"}</button>
           <button onClick={() => setIsLive(!isLive)} className="px-3 py-2 bg-cyan-500/20 border border-cyan-500 text-cyan-300 rounded-lg text-sm">{isLive ? "● Live" : "○ Paused"}</button>
           <button onClick={clearLogs} className="px-3 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 rounded-lg text-sm flex items-center gap-1"><Trash2 className="w-4 h-4"/>Clear Logs</button>
         </div>
