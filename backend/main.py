@@ -10,7 +10,6 @@ from datetime import datetime, timezone
 
 app = FastAPI(title="AI-Powered NIDS Inference API")
 
-# Allow Vercel / Next.js frontend to connect
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -19,13 +18,11 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Load trained ML artifacts
 model = joblib.load("model_artifacts/nids_xgb_model.pkl")
 scaler = joblib.load("model_artifacts/scaler.pkl")
 label_encoder = joblib.load("model_artifacts/label_encoder.pkl")
 FEATURES = joblib.load("model_artifacts/features.pkl")
 
-# Initialize SHAP TreeExplainer for Explainable AI (XAI)
 explainer = shap.TreeExplainer(model)
 
 recent_alerts: List[Dict[str, Any]] = []
@@ -61,7 +58,6 @@ def predict_single_flow(flow: NetworkFlow):
     confidence = float(np.max(probs))
     label = str(label_encoder.inverse_transform([pred_idx])[0])
 
-    # Explainable AI: Find top 2 features driving this decision
     shap_values = explainer.shap_values(X_scaled)
     if isinstance(shap_values, list):
         class_shap = shap_values[pred_idx][0]
@@ -90,17 +86,28 @@ def predict_single_flow(flow: NetworkFlow):
     return alert_record
 
 
+@app.get("/live-feed")
+def get_live_feed():
+    return {"alerts": recent_alerts, "total_count": total_analyzed_count}
+
+
+@app.post("/clear-feed")
+def clear_live_feed():
+    global total_analyzed_count
+    recent_alerts.clear()
+    total_analyzed_count = 0
+    return {"status": "cleared"}
+
+
 @app.post("/analyze-csv")
 async def analyze_batch_csv(file: UploadFile = File(...)):
     df = pd.read_csv(file.file, low_memory=False)
     df.columns = df.columns.str.strip()
-    # Remove duplicate columns if present (e.g., Fwd Header Length)
     df = df.loc[:, ~df.columns.duplicated()]
 
     for col in FEATURES:
         if col not in df.columns:
             df[col] = 0.0
-        # Force numeric conversion so stray header rows become NaN and get dropped
         df[col] = pd.to_numeric(df[col], errors="coerce")
 
     df = df.dropna(subset=["Destination Port", "Flow Duration"]).copy()
