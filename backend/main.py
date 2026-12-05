@@ -55,7 +55,13 @@ def predict_single_flow(flow: NetworkFlow):
     label = str(label_encoder.inverse_transform([pred_idx])[0])
 
     shap_values = explainer.shap_values(X_scaled)
-    class_shap = shap_values[pred_idx][0] if isinstance(shap_values, list) else (shap_values[0, :, pred_idx] if shap_values.ndim == 3 else shap_values[0])
+    if isinstance(shap_values, list):
+        class_shap = shap_values[pred_idx][0]
+    elif shap_values.ndim == 3:
+        class_shap = shap_values[0, :, pred_idx]
+    else:
+        class_shap = shap_values[0]
+
     top_indices = np.argsort(np.abs(class_shap))[::-1][:2]
     reasons = [f"{FEATURES[i]} ({row[i]:.2f})" for i in top_indices]
 
