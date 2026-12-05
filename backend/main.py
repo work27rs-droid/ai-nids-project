@@ -128,17 +128,16 @@ async def analyze_batch_csv(file: UploadFile = File(...)):
         df["Total Backward Packets"] = np.where(flags.str.contains("ACK"), np.maximum(pkts // 2, 1), 0)
         df["Total Length of Fwd Packets"] = payload_byt
         df["Total Length of Bwd Packets"] = np.where(flags.str.contains("ACK"), payload_byt * 0.8, 0)
-        df["Fwd Packet Length Max"] = np.where(flags == "SYN", 44, avg_payload)
-        df["Fwd Packet Length Mean"] = np.where(flags == "SYN", 44, avg_payload)
+        df["Fwd Packet Length Max"] = np.where(flags == "SYN", 6, avg_payload)
+        df["Fwd Packet Length Mean"] = np.where(flags == "SYN", 6, avg_payload)
         df["Bwd Packet Length Max"] = np.where(flags.str.contains("ACK"), avg_payload, 0)
         df["Flow Bytes/s"] = byt / np.maximum(flow_us / 1e6, 0.0001)
         df["Flow Packets/s"] = pkts / np.maximum(flow_us / 1e6, 0.0001)
         df["SYN Flag Count"] = np.where(flags == "SYN", np.minimum(pkts, 85), np.where(flags.str.contains("SYN"), 1, 0))
         df["ACK Flag Count"] = np.where(flags.str.contains("ACK"), np.maximum(pkts, 10), 0)
-        df["Packet Length Mean"] = np.where(flags == "SYN", 44, avg_payload)
-        df["Average Packet Size"] = np.where(flags == "SYN", 56, avg_payload)
+        df["Packet Length Mean"] = np.where(flags == "SYN", 6, avg_payload)
+        df["Average Packet Size"] = np.where(flags == "SYN", 6, avg_payload)
 
-        # Detect out-of-distribution behaviors in custom flows (e.g., long PSH-ACK anomalies, massive exfil, brute-force bursts)
         untrained_mask = (
             (flags == "PSH-ACK") & ((dur_sec > 1.0) | (pkts > 40) | (byt > 50000))
         )
